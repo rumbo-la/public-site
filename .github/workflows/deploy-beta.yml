@@ -1,25 +1,30 @@
-# Beta (beta.rumbo.la on GitHub Pages): every push to a feature branch.
-# GitHub flow: feat/** → beta for review, pull request → CI, merge to main → production.
-name: Deploy beta
+# NPE (beta.rumbo.la on GitHub Pages): every push to the long-lived `npe` branch.
+# Flow: feat/** → merge into npe → beta.rumbo.la for review; pull request to main → CI → production.
+#
+# Optional repository variable: JOBS_API_URL_BETA (default "https://platform-npe.rumbo.la"), the
+# platform beta reads its positions from, in the browser.
+name: Deploy NPE (beta)
 
 on:
   push:
-    branches: ['feat/**']
+    branches: [npe]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Pages hosts one site, so the latest feature push wins; older runs are cancelled.
+# Pages hosts one site; a newer push to npe replaces a run still in progress.
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
   build:
-    # Manual runs are only allowed from feature branches too.
-    if: startsWith(github.ref, 'refs/heads/feat/')
+    # Manual runs are only allowed from npe too.
+    if: github.ref == 'refs/heads/npe'
     uses: ./.github/workflows/build.yml
+    with:
+      jobs-api-url: ${{ vars.JOBS_API_URL_BETA || 'https://platform-npe.rumbo.la' }}
 
   deploy:
     needs: build

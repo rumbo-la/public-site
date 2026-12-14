@@ -1,38 +1,34 @@
 <script lang="ts" setup>
 usePageSeo('CAREERS')
-const { all, practices, seniorities } = useJobs()
+const { data: jobs, status, refresh } = useJobList()
 const labels = useJobLabels()
+const searchIndex = useJobSearchIndex(jobs)
+
+const loading = computed(() => isJobsLoading(status.value))
+const failed = computed(() => status.value === 'error')
+
+const unique = (values: string[]) => [...new Set(values)].filter(Boolean).sort()
+const practices = computed(() => unique(jobs.value.flatMap((j) => j.practices)))
+const seniorities = computed(() => unique(jobs.value.flatMap((j) => j.seniority)))
 
 const query = ref<string>('')
 const practice = ref<string>('')
 const seniority = ref<string>('')
-const remoteOnly = ref<boolean>(false)
 
-// Accent- and case-insensitive, so "programacion" matches "Programación".
-const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const searchIndex = new Map(
-  all.map((j) => [j.slug, normalize([j.title, ...j.areas, ...j.practices, j.html.replace(/<[^>]+>/g, ' ')].join(' '))]),
-)
-
-// A filter with a single value would not narrow anything down, so it stays hidden until Notion has more.
-const hasRemoteChoice = all.some((j) => labels.isRemote(j)) && all.some((j) => !labels.isRemote(j))
-
-const hasFilters = computed(() => !!(query.value.trim() || practice.value || seniority.value || remoteOnly.value))
+const hasFilters = computed(() => !!(query.value.trim() || practice.value || seniority.value))
 const clearFilters = () => {
   query.value = ''
   practice.value = ''
   seniority.value = ''
-  remoteOnly.value = false
 }
 
 const filtered = computed(() => {
-  const terms = normalize(query.value).split(/\s+/).filter(Boolean)
-  return all.filter(
+  const terms = normalizeSearch(query.value).split(/\s+/).filter(Boolean)
+  return jobs.value.filter(
     (j) =>
-      terms.every((term) => searchIndex.get(j.slug)!.includes(term)) &&
+      terms.every((term) => searchIndex.value.get(j.slug)?.includes(term)) &&
       (!practice.value || j.practices.includes(practice.value)) &&
-      (!seniority.value || j.seniority.includes(seniority.value)) &&
-      (!remoteOnly.value || labels.isRemote(j)),
+      (!seniority.value || j.seniority.includes(seniority.value)),
   )
 })
 
@@ -72,10 +68,6 @@ const gridCols = computed(() => (filtered.value.length <= 4 && filtered.value.le
               <option v-for="level in seniorities" :key="level" :value="level">{{ labels.seniority(level) }}</option>
             </select>
           </label>
-          <label v-if="hasRemoteChoice" class="jobs-filters__check">
-            <input v-model="remoteOnly" type="checkbox">
-            <span>{{ $t('jobs.remote_only') }}</span>
-          </label>
           <button v-if="hasFilters" type="button" class="jobs-filters__clear" @click="clearFilters">
             <JobIcon name="close" />
             {{ $t('jobs.clear_filters') }}
@@ -83,9 +75,17 @@ const gridCols = computed(() => (filtered.value.length <= 4 && filtered.value.le
         </div>
         <div class="jobs-list-header">
           <h2>{{ $t('jobs.list_title') }}</h2>
-          <p><b>{{ filtered.length }}</b> {{ filtered.length === 1 ? $t('jobs.count_one') : $t('jobs.count') }}</p>
+          <p v-if="!loading && !failed"><b>{{ filtered.length }}</b> {{ filtered.length === 1 ? $t('jobs.count_one') : $t('jobs.count') }}</p>
         </div>
-        <div v-if="filtered.length" class="grid grid-cols-1 md:grid-cols-2 gap-5" :class="gridCols">
+        <div v-if="loading" class="jobs-empty" aria-live="polite">
+          <p>{{ $t('jobs.loading') }}</p>
+        </div>
+        <div v-else-if="failed" class="jobs-empty" role="alert">
+          <h3>{{ $t('jobs.error_title') }}</h3>
+          <p>{{ $t('jobs.error_description') }}</p>
+          <button type="button" class="jobs-empty__retry" @click="refresh()">{{ $t('jobs.retry') }}</button>
+        </div>
+        <div v-else-if="filtered.length" class="grid grid-cols-1 md:grid-cols-2 gap-5" :class="gridCols">
           <JobCard v-for="job in filtered" :key="job.slug" :job="job" />
         </div>
         <div v-else class="jobs-empty">
@@ -165,12 +165,6 @@ const gridCols = computed(() => (filtered.value.length <= 4 && filtered.value.le
       @apply w-full h-full bg-transparent outline-none text-[15px] font-medium text-black normal-case tracking-normal placeholder:text-[#9A9AA5] placeholder:font-normal;
     }
   }
-  label.jobs-filters__check {
-    @apply h-11 flex-row items-center gap-2 cursor-pointer text-[15px] font-medium text-black normal-case tracking-normal;
-    input {
-      @apply w-[18px] h-[18px] accent-primary cursor-pointer;
-    }
-  }
   &__clear {
     @apply h-11 inline-flex items-center gap-1.5 text-[15px] font-bold text-primary self-start md:self-auto;
     svg {
@@ -197,6 +191,9 @@ const gridCols = computed(() => (filtered.value.length <= 4 && filtered.value.le
   }
   p {
     @apply text-paragraph max-w-[560px];
+  }
+  &__retry {
+    @apply h-11 px-6 rounded-lg bg-primary text-white font-bold text-[15px] transition-colors hover:bg-[#2C23B9];
   }
 }
 .jobs-banner {

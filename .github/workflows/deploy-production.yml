@@ -1,9 +1,10 @@
-# Production (cPanel over FTP): every merge to main, plus a daily rebuild so positions added or
-# closed in Notion reach the site.
+# Production (cPanel over FTP): every merge to main, plus scheduled rebuilds. Positions are read live
+# from the platform in the browser, so the schedule is no longer what publishes them.
 #
 # Repository secrets: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD.
 # Optional repository variables: FTP_SERVER_DIR (default "public_html/", must end with "/"),
-# FTP_PROTOCOL (default "ftps"; "ftp" only if the server has no TLS), PRODUCTION_URL.
+# FTP_PROTOCOL (default "ftps"; "ftp" only if the server has no TLS), PRODUCTION_URL,
+# JOBS_API_URL (default "https://platform.rumbo.la", the platform the positions are read from, in the browser).
 name: Deploy production
 
 on:
@@ -27,6 +28,8 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/build.yml
+    with:
+      jobs-api-url: ${{ vars.JOBS_API_URL || 'https://platform.rumbo.la' }}
 
   deploy:
     needs: build

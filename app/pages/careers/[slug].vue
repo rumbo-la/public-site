@@ -1,35 +1,38 @@
 <script lang="ts" setup>
 import type { JobIconName } from '~/components/JobIcon.vue'
+import type { Job } from '~/composables/useJobs'
 import { OG_IMAGE, SITE_URL } from '~/constants/app'
 
 const route = useRoute()
 const { locale } = useI18n()
-const { all, bySlug } = useJobs()
 const labels = useJobLabels()
-const job = bySlug(String(route.params.slug))
+const slug = String(route.params.slug)
+const { data: job, status, error, refresh } = useJobDetail(slug)
+const { data: all } = useJobList()
 
-if (!job) {
-  throw createError({ statusCode: 404, statusMessage: 'Opportunity not found', fatal: true })
-}
-
-const { sections } = job
+const loading = computed(() => isJobsLoading(status.value) && !job.value)
+// The platform answers 404 once a position is closed or unpublished.
+const notFound = computed(() => error.value?.statusCode === 404)
 
 // Same practice first, then the most recent ones.
-const related = [
-  ...all.filter((j) => j.slug !== job.slug && j.practices.some((p) => job.practices.includes(p))),
-  ...all.filter((j) => j.slug !== job.slug && !j.practices.some((p) => job.practices.includes(p))),
-].slice(0, 3)
+const related = computed(() => {
+  const current = job.value
+  if (!current) return []
+  const others = all.value.filter((j) => j.slug !== current.slug)
+  const samePractice = (j: Job) => j.practices.some((p) => current.practices.includes(p))
+  return [...others.filter(samePractice), ...others.filter((j) => !samePractice(j))].slice(0, 3)
+})
 
 const published = computed(() =>
-  new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
-    .format(new Date(`${job.published}T00:00:00Z`)),
+  job.value
+    ? new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+        .format(new Date(`${job.value.published}T00:00:00Z`))
+    : '',
 )
 
-const subtitle = [job.sector, ...job.areas].filter((item): item is string => Boolean(item))
-
 /** Picks an icon for a benefit from its wording; anything unrecognised gets a star. */
-const benefitIcon = (html: string): JobIconName => {
-  const text = html.toLowerCase()
+const benefitIcon = (benefit: string): JobIconName => {
+  const text = benefit.toLowerCase()
   if (/eps|seguro|salud/.test(text)) return 'shield'
   if (/planilla|contrato/.test(text)) return 'document'
   if (/beneficios de ley|bono|utilidad|vale|descuento/.test(text)) return 'gift'
@@ -55,37 +58,41 @@ onMounted(() => {
 onBeforeUnmount(() => window.removeEventListener('scroll', updateMobileApply))
 
 useSeoMeta({
-  title: `Rumbo - ${job.title}`,
-  description: job.summary,
-  ogTitle: `Rumbo - ${job.title}`,
-  ogDescription: job.summary,
+  title: () => (job.value ? `Rumbo - ${job.value.title}` : 'Rumbo'),
+  description: () => job.value?.summary ?? '',
+  ogTitle: () => (job.value ? `Rumbo - ${job.value.title}` : 'Rumbo'),
+  ogDescription: () => job.value?.summary ?? '',
   ogImage: OG_IMAGE,
   ogType: 'website',
 })
 
-// Google for Jobs structured data.
+// Google for Jobs structured data, added once the position has loaded.
 useHead({
-  script: [
-    {
-      type: 'application/ld+json',
-      innerHTML: JSON.stringify({
-        '@context': 'https://schema.org',
-        '@type': 'JobPosting',
-        title: job.title,
-        description: job.html,
-        datePosted: job.published,
-        hiringOrganization: { '@type': 'Organization', name: 'Rumbo', sameAs: SITE_URL },
-        jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: 'Lima', addressCountry: 'PE' } },
-        ...(labels.isRemote(job) ? { jobLocationType: 'TELECOMMUTE', applicantLocationRequirements: { '@type': 'Country', name: 'Peru' } } : {}),
-        directApply: false,
-        url: `${SITE_URL}/careers/${job.slug}`,
-      }),
-    },
-  ],
+  script: computed(() => {
+    const current = job.value
+    if (!current) return []
+    return [
+      {
+        type: 'application/ld+json',
+        innerHTML: JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'JobPosting',
+          title: current.title,
+          description: jobDescriptionHtml(current),
+          datePosted: current.published,
+          hiringOrganization: { '@type': 'Organization', name: 'Rumbo', sameAs: SITE_URL },
+          jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: 'Lima', addressCountry: 'PE' } },
+          ...(labels.isRemote(current) ? { jobLocationType: 'TELECOMMUTE', applicantLocationRequirements: { '@type': 'Country', name: 'Peru' } } : {}),
+          directApply: false,
+          url: `${SITE_URL}/careers/${current.slug}`,
+        }),
+      },
+    ]
+  }),
 })
 </script>
 <template>
-  <div class="flex flex-col w-full">
+  <div v-if="job" class="flex flex-col w-full">
     <section ref="hero" class="job-hero">
       <div class="container xl:px-[90px] relative z-[1]">
         <NuxtLinkLocale to="/careers" class="job-hero__back">← {{ $t('jobs.back') }}</NuxtLinkLocale>
@@ -94,16 +101,14 @@ useHead({
           <span v-for="level in job.seniority" :key="level" class="job-hero__tag">{{ labels.seniority(level) }}</span>
         </div>
         <h1>{{ job.title }}</h1>
-        <p v-if="subtitle.length" class="job-hero__subtitle">
-          <template v-for="(item, index) in subtitle" :key="item">
-            <span v-if="index">·</span>{{ index === 0 && job.sector ? $t('jobs.detail.sector', { sector: item }) : item }}
+        <p v-if="job.areas.length" class="job-hero__subtitle">
+          <template v-for="(area, index) in job.areas" :key="area">
+            <span v-if="index">·</span>{{ area }}
           </template>
         </p>
         <div class="job-hero__chips">
-          <span><JobIcon name="pin" />{{ job.location }}</span>
-          <span><JobIcon :name="labels.isRemote(job) ? 'remote' : 'building'" />{{ labels.modalityDetail(job) }}</span>
-          <span v-if="job.facts.contract"><JobIcon name="briefcase" />{{ job.facts.contract }}</span>
-          <span v-if="job.facts.vacancies && job.facts.vacancies !== '1'"><JobIcon name="group" />{{ $t('jobs.detail.vacancies_count', { n: job.facts.vacancies }) }}</span>
+          <span v-if="job.location"><JobIcon name="pin" />{{ job.location }}</span>
+          <span v-if="job.workModes.length"><JobIcon :name="labels.isRemote(job) ? 'remote' : 'building'" />{{ labels.modalityDetail(job) }}</span>
         </div>
       </div>
     </section>
@@ -111,37 +116,39 @@ useHead({
     <section class="job-body">
       <div class="container xl:px-[90px] grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-10 lg:gap-14">
         <article class="job-main">
-          <section v-if="sections.about" class="job-section">
+          <section v-if="job.sections.about.length" class="job-section">
             <h2>{{ $t('jobs.detail.about_title') }}</h2>
-            <div class="job-rich job-rich--lead" v-html="sections.about" />
-          </section>
-
-          <div v-if="sections.impact" class="job-impact">
-            <span class="job-impact__icon"><JobIcon name="level" /></span>
-            <div>
-              <h3>{{ $t('jobs.detail.impact_title') }}</h3>
-              <div class="job-rich" v-html="sections.impact" />
+            <div class="job-rich job-rich--lead">
+              <p v-for="(paragraph, index) in job.sections.about" :key="index">{{ paragraph }}</p>
             </div>
-          </div>
+          </section>
 
-          <section v-if="sections.responsibilities" class="job-section">
+          <section v-if="job.sections.responsibilities.length" class="job-section">
             <h2>{{ $t('jobs.detail.responsibilities_title') }}</h2>
-            <div class="job-rich" v-html="sections.responsibilities" />
+            <ul class="job-rich">
+              <li v-for="(item, index) in job.sections.responsibilities" :key="index">{{ item }}</li>
+            </ul>
           </section>
 
-          <section v-if="sections.requirements" class="job-section">
+          <section v-if="job.sections.requirements.length" class="job-section">
             <h2>{{ $t('jobs.detail.requirements_title') }}</h2>
-            <div class="job-rich" v-html="sections.requirements" />
+            <ul class="job-rich">
+              <li v-for="(item, index) in job.sections.requirements" :key="index">{{ item }}</li>
+            </ul>
           </section>
 
-          <section v-if="sections.nice" class="job-section">
+          <section v-if="job.sections.nice.length" class="job-section">
             <h2>{{ $t('jobs.detail.nice_title') }}</h2>
-            <div class="job-rich" v-html="sections.nice" />
+            <ul class="job-rich">
+              <li v-for="(item, index) in job.sections.nice" :key="index">{{ item }}</li>
+            </ul>
           </section>
 
-          <section v-for="other in sections.others" :key="other.title" class="job-section">
-            <h2>{{ other.title }}</h2>
-            <div class="job-rich" v-html="other.html" />
+          <section v-if="job.sections.company.length" class="job-section">
+            <h2>{{ $t('jobs.detail.company_title') }}</h2>
+            <div class="job-rich">
+              <p v-for="(paragraph, index) in job.sections.company" :key="index">{{ paragraph }}</p>
+            </div>
           </section>
 
           <section v-if="job.technologies.length" class="job-section">
@@ -156,8 +163,15 @@ useHead({
             <ul class="job-offer">
               <li v-for="(item, index) in job.offer" :key="index">
                 <JobIcon :name="benefitIcon(item)" />
-                <span v-html="item" />
+                <span>{{ item }}</span>
               </li>
+            </ul>
+          </section>
+
+          <section v-if="job.sections.process.length" class="job-section">
+            <h2>{{ $t('jobs.detail.process_title') }}</h2>
+            <ul class="job-rich">
+              <li v-for="(item, index) in job.sections.process" :key="index">{{ item }}</li>
             </ul>
           </section>
 
@@ -179,12 +193,9 @@ useHead({
             <h3>{{ $t('jobs.detail.apply_title') }}</h3>
             <p class="job-apply__role">{{ job.title }}</p>
             <dl>
-              <div><dt><JobIcon name="pin" />{{ $t('jobs.detail.location') }}</dt><dd>{{ job.location }}</dd></div>
-              <div><dt><JobIcon name="building" />{{ $t('jobs.detail.modality') }}</dt><dd>{{ labels.modalityDetail(job) }}</dd></div>
-              <div><dt><JobIcon name="level" />{{ $t('jobs.detail.level') }}</dt><dd>{{ labels.level(job) }}</dd></div>
-              <div v-if="job.facts.contract"><dt><JobIcon name="briefcase" />{{ $t('jobs.detail.contract') }}</dt><dd>{{ job.facts.contract }}</dd></div>
-              <div v-if="job.facts.vacancies"><dt><JobIcon name="group" />{{ $t('jobs.detail.vacancies') }}</dt><dd>{{ job.facts.vacancies }}</dd></div>
-              <div v-if="job.facts.reportsTo"><dt><JobIcon name="user" />{{ $t('jobs.detail.reports_to') }}</dt><dd>{{ job.facts.reportsTo }}</dd></div>
+              <div v-if="job.location"><dt><JobIcon name="pin" />{{ $t('jobs.detail.location') }}</dt><dd>{{ job.location }}</dd></div>
+              <div v-if="job.workModes.length"><dt><JobIcon name="building" />{{ $t('jobs.detail.modality') }}</dt><dd>{{ labels.modalityDetail(job) }}</dd></div>
+              <div v-if="job.seniority.length"><dt><JobIcon name="level" />{{ $t('jobs.detail.level') }}</dt><dd>{{ labels.level(job) }}</dd></div>
               <div><dt><JobIcon name="calendar" />{{ $t('jobs.detail.published') }}</dt><dd>{{ published }}</dd></div>
             </dl>
             <a :href="job.applyUrl" target="_blank" rel="noopener" class="job-btn job-btn--block">
@@ -247,6 +258,17 @@ useHead({
       </div>
     </Transition>
   </div>
+  <section v-else class="job-state">
+    <div class="container xl:px-[90px]">
+      <p v-if="loading" aria-live="polite">{{ $t('jobs.loading') }}</p>
+      <template v-else>
+        <h1>{{ notFound ? $t('jobs.detail.not_found_title') : $t('jobs.error_title') }}</h1>
+        <p>{{ notFound ? $t('jobs.detail.not_found_description') : $t('jobs.error_description') }}</p>
+        <button v-if="!notFound" type="button" class="job-btn" @click="refresh()">{{ $t('jobs.retry') }}</button>
+        <NuxtLinkLocale to="/careers" class="job-state__back">← {{ $t('jobs.back') }}</NuxtLinkLocale>
+      </template>
+    </div>
+  </section>
 </template>
 <style lang="scss" scoped>
 svg {
@@ -311,57 +333,23 @@ svg {
   }
 }
 .job-rich {
-  @apply text-[16px] leading-[25px] text-[#333];
+  // Plain text from the platform: line breaks inside a paragraph or item are kept.
+  @apply text-[16px] leading-[25px] text-[#333] whitespace-pre-line;
   &--lead {
     @apply text-[17px] leading-[27px];
   }
-  :deep(p) {
+  p {
     @apply mb-2.5 last:mb-0;
   }
-  :deep(h2),
-  :deep(h3) {
-    @apply font-bold text-black text-[17px] mt-4 mb-1.5 first:mt-0;
-  }
-  :deep(ul),
-  :deep(ol) {
-    @apply flex flex-col gap-1.5 mb-2.5 last:mb-0;
-  }
-  :deep(ul > li) {
+}
+ul.job-rich {
+  @apply flex flex-col gap-1.5;
+  li {
     @apply relative pl-5;
     &::before {
       content: '';
       @apply absolute left-0 top-[10px] w-1.5 h-1.5 rounded-full bg-primary;
     }
-  }
-  :deep(ol) {
-    @apply list-decimal pl-5;
-  }
-  :deep(li ul) {
-    @apply mt-2;
-  }
-  :deep(strong) {
-    @apply font-semibold text-black;
-  }
-  :deep(a) {
-    @apply text-primary underline;
-  }
-  :deep(hr) {
-    @apply my-6 border-black/10;
-  }
-}
-.job-impact {
-  @apply flex items-center gap-4 rounded-xl bg-[#EEEDFC] px-5 py-4;
-  &__icon {
-    @apply w-11 h-11 shrink-0 rounded-lg bg-white text-primary flex items-center justify-center;
-    svg {
-      @apply w-6 h-6;
-    }
-  }
-  h3 {
-    @apply text-[16px] font-bold text-primary mb-1;
-  }
-  .job-rich {
-    @apply text-[15px] leading-[24px];
   }
 }
 .job-tech {
@@ -483,6 +471,21 @@ svg {
   }
   &__btn {
     @apply inline-flex items-center justify-center gap-2 h-12 px-6 rounded-lg border border-white/70 font-bold text-[15px] whitespace-nowrap self-start md:self-auto transition-colors hover:bg-white hover:text-[#17135f];
+  }
+}
+.job-state {
+  @apply bg-[#F4F3FF] pt-[120px] pb-20 lg:pt-[150px] lg:pb-28 px-3 text-center min-h-[60vh];
+  .container {
+    @apply flex flex-col items-center gap-4;
+  }
+  h1 {
+    @apply font-dxgrafik font-semibold text-black text-[26px] leading-[32px] lg:text-[34px] lg:leading-[42px];
+  }
+  p {
+    @apply text-paragraph text-[16px] max-w-[560px];
+  }
+  &__back {
+    @apply text-[15px] font-bold text-primary;
   }
 }
 .job-mobile-apply {

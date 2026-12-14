@@ -22,7 +22,7 @@ Pilares que repite el sitio:
 | Audiencia | Qué busca | Dónde se le habla | Conversión |
 | --- | --- | --- | --- |
 | **Empresas** (CTOs, líderes de producto, RR. HH.) | Sumar talento digital rápido y con garantía | Home, Staffing, Recruiting, Por qué Rumbo | Agendar una reunión en Calendly ("Conversemos") |
-| **Talento digital** (ingeniería, diseño, data, producto, delivery) | Mejores oportunidades y crecimiento | Comunidad, Oportunidades | Postular a una posición (Airtable) o unirse a la comunidad (Feathery) |
+| **Talento digital** (ingeniería, diseño, data, producto, delivery) | Mejores oportunidades y crecimiento | Comunidad, Oportunidades | Postular a una posición (plataforma de Rumbo) o unirse a la comunidad (Feathery) |
 | **Partners** | Colaborar con la comunidad | Comunidad | Formulario de Feathery |
 
 ## Servicios
@@ -59,15 +59,15 @@ Engineering, Design, Delivery & Ops, Data & AI y Product, cada una con roles a t
 | Recruiting | Mostrar las modalidades de recruiting | Conversemos |
 | Por qué Rumbo | Diferenciarse de las alternativas (calidad, costo, flexibilidad, velocidad, expertise) | Conversemos |
 | Comunidad | Atraer talento y partners a la comunidad | Postular a la comunidad (Feathery) |
-| Oportunidades (`/careers`) | Que el talento encuentre y postule a posiciones abiertas | Ver oportunidad → Postular (Airtable) |
+| Oportunidades (`/careers`) | Que el talento encuentre y postule a posiciones abiertas | Ver oportunidad → Postular (plataforma de Rumbo) |
 | Términos y condiciones | Información legal | — |
 
 ### Oportunidades
 
-- **Fuente:** base "Job Openings" en Notion, mantenida por el equipo de Talent Acquisition. Lo que está en la base está publicado.
-- **Listado:** buscador por rol o tecnología, filtros de disciplina y seniority, "Solo remoto" cuando aplica, y contador de resultados.
-- **Detalle:** cabecera con datos clave, secciones estructuradas (sobre la oportunidad, tu impacto, lo que harás, lo que buscamos, tecnologías, qué ofrecemos), tarjeta de postulación fija, proceso de evaluación en tres pasos y posiciones relacionadas.
-- **Postulación:** formulario de Airtable de cada posición, en una pestaña nueva.
+- **Fuente:** las Posiciones publicadas en la plataforma de Rumbo (`platform.rumbo.la`), mantenidas por el equipo de Talent Acquisition. Lo que está publicado ahí aparece en el sitio de inmediato: el navegador lo lee de la plataforma en cada visita.
+- **Listado:** buscador por rol o tecnología, filtros de disciplina y seniority, y contador de resultados.
+- **Detalle:** cabecera con datos clave, secciones estructuradas (sobre la oportunidad, lo que harás, lo que buscamos, deseable, sobre la empresa, tecnologías, qué ofrecemos, proceso de evaluación), tarjeta de postulación fija, proceso de evaluación en tres pasos y posiciones relacionadas.
+- **Postulación:** página `/apply/<slug>` de la plataforma, en una pestaña nueva.
 - **Proceso de evaluación comunicado:** evaluación técnica, revisión por especialistas y entrevista en profundidad.
 
 ## Idiomas
@@ -76,7 +76,7 @@ El sitio está en inglés (por defecto) y español. Las descripciones de las pos
 
 ## Medición
 
-Google Analytics 4, activo solo cuando el visitante acepta las cookies. Conversiones a seguir: clics en "Conversemos" (Calendly), clics en "Postular" (Airtable) y envíos de formularios de Feathery. Hoy no hay eventos personalizados configurados; se miden como visitas y clics salientes.
+Google Analytics 4, activo solo cuando el visitante acepta las cookies. Conversiones a seguir: clics en "Conversemos" (Calendly), clics en "Postular" (plataforma de Rumbo) y envíos de formularios de Feathery. Hoy no hay eventos personalizados configurados; se miden como visitas y clics salientes.
 
 ## Decisiones abiertas
 

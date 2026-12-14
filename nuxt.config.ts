@@ -1,14 +1,9 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
-import { existsSync, readFileSync } from 'node:fs'
-
 const SITE_URL = 'https://rumbo.la'
 
-// One route per position synced from Notion (scripts/sync-jobs.mjs) so detail pages are
-// prerendered and listed in the sitemap.
-const JOBS_FILE = './content/jobs.json'
-const jobRoutes: string[] = existsSync(JOBS_FILE)
-  ? JSON.parse(readFileSync(JOBS_FILE, 'utf8')).map((job: { slug: string }) => `/careers/${job.slug}`)
-  : []
+// Platform whose public API lists the positions and hosts the application pages. Set per environment
+// when the site is generated: production by default, platform-npe.rumbo.la for beta.
+const JOBS_API_URL = (process.env.JOBS_API_URL || 'https://platform.rumbo.la').trim().replace(/\/+$/, '')
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-01',
@@ -16,9 +11,15 @@ export default defineNuxtConfig({
   ssr: true,
   nitro: {
     preset: 'static',
-    prerender: {
-      // List every locale variant explicitly so all detail pages are generated.
-      routes: jobRoutes.flatMap((r) => [r, `/en${r}`, `/es${r}`]),
+    // Dev only: the browser asks this server for the positions and it forwards the request, so the
+    // platform does not need to allow localhost as a CORS origin.
+    devProxy: {
+      '/api/publico': { target: `${JOBS_API_URL}/api/publico`, changeOrigin: true },
+    },
+  },
+  runtimeConfig: {
+    public: {
+      jobsApiUrl: JOBS_API_URL,
     },
   },
   site: {
@@ -52,9 +53,6 @@ export default defineNuxtConfig({
     config: {
       stylistic: false,
     },
-  },
-  sitemap: {
-    urls: jobRoutes.map((loc) => ({ loc, _i18nTransform: true })),
   },
   i18n: {
     baseUrl: SITE_URL,
