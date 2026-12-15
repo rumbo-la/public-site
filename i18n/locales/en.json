@@ -1,4 +1,8 @@
 {
+  "env": {
+    "local_ribbon": "Local environment",
+    "test_ribbon": "Test environment"
+  },
   "header": {
     "staffing": "Staffing",
     "recruiting": "Recruiting",

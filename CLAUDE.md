@@ -56,6 +56,7 @@ Las páginas tienen estados de carga, error con "Reintentar", posición no dispo
 - Todo cambio sale de una rama `feat/**` (o `docs/**`, `fix/**`). Para probarlo en NPE se hace merge de esa rama a `npe` (rama permanente): cada push a `npe` publica beta.rumbo.la. A `main` entra por pull request desde la rama del cambio, no desde `npe`. No hacer push directo a `main`: cada push publica producción.
 - Los tres workflows reutilizan `build.yml` (lint, typecheck, generate). Si cambia el build, se cambia ahí.
 - Environments: `github-pages` solo acepta `npe`; `production` solo acepta `main`. Credenciales FTP: secreto `FTP_PASSWORD` y variables `FTP_SERVER`, `FTP_USERNAME`, `FTP_SERVER_DIR`, `FTP_PROTOCOL`, `PRODUCTION_URL`. Plataforma de la que se leen las posiciones: `JOBS_API_URL` (producción) y `JOBS_API_URL_BETA` (beta).
+- `EnvRibbon.vue` pinta un listón según `SITE_ENV`: `npe` → "TEST ENVIRONMENT" (beta, lo pasa `deploy-beta.yml` → `build.yml`, input `site-env`), `local` → "LOCAL ENVIRONMENT" (valor por defecto con `npm run dev`), `production` → nada. El texto va en inglés en ambos idiomas a propósito. Para ver el de pruebas en local: `SITE_ENV=npe npm run dev`.
 - Las acciones están fijadas por SHA con la versión en comentario. Mantenerlo así al actualizar y validar con `actionlint` y `zizmor`.
 - Los `cron` están en UTC (Lima es UTC−5). GitHub puede retrasar o descartar ejecuciones en el minuto 0 de cada hora.
 

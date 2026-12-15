@@ -4,6 +4,9 @@ const SITE_URL = 'https://rumbo.la'
 // Platform whose public API lists the positions and hosts the application pages. Set per environment
 // when the site is generated: production by default, platform-npe.rumbo.la for beta.
 const JOBS_API_URL = (process.env.JOBS_API_URL || 'https://platform.rumbo.la').trim().replace(/\/+$/, '')
+// Environment label for EnvRibbon.vue: "production" (no ribbon), "npe" (test) or "local".
+// Left empty when unset, so the ribbon falls back to "local" in dev and "production" in builds.
+const SITE_ENV = (process.env.SITE_ENV || '').trim().toLowerCase()
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-01',
@@ -20,6 +23,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       jobsApiUrl: JOBS_API_URL,
+      siteEnv: SITE_ENV,
     },
   },
   site: {

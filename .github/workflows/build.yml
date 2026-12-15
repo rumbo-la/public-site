@@ -10,6 +10,10 @@ on:
         description: Base URL of the platform the site reads its positions from, in the browser.
         type: string
         default: https://platform.rumbo.la
+      site-env:
+        description: Environment name baked into the site; anything but "production" shows the test ribbon.
+        type: string
+        default: production
 
 permissions:
   contents: read
@@ -31,6 +35,7 @@ jobs:
       - run: npm run generate
         env:
           JOBS_API_URL: ${{ inputs.jobs-api-url }}
+          SITE_ENV: ${{ inputs.site-env }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: site

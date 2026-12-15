@@ -25,6 +25,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       jobs-api-url: ${{ vars.JOBS_API_URL_BETA || 'https://platform-npe.rumbo.la' }}
+      site-env: npe # shows the "test environment" ribbon on every page
 
   deploy:
     needs: build
