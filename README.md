@@ -1,18 +1,18 @@
 # Rumbo — sitio público
 
-Sitio de marketing de [rumbo.la](https://rumbo.la): staffing y recruiting de talento digital en Latinoamérica, más la sección **Oportunidades** con las posiciones abiertas que se publican desde Notion.
+Sitio de marketing de [rumbo.la](https://rumbo.la): staffing y recruiting de talento digital en Latinoamérica, más la sección **Oportunidades** con las posiciones abiertas que se publican desde la plataforma de Rumbo (`platform.rumbo.la`).
 
 | Entorno | URL | Se publica desde |
 | --- | --- | --- |
 | Producción | https://rumbo.la | `main` → cPanel por FTP |
-| Beta | https://beta.rumbo.la | ramas `feat/**` → GitHub Pages |
+| NPE (beta) | https://beta.rumbo.la | rama `npe` → GitHub Pages |
 
 ## Documentación
 
 | Documento | Para qué |
 | --- | --- |
 | [`docs/product.md`](docs/product.md) | Qué es Rumbo, a quién le habla el sitio, servicios, páginas y objetivos de cada una. |
-| [`docs/architecture.md`](docs/architecture.md) | Cómo está construido: generación estática, i18n, SEO, sincronización con Notion, CI/CD y seguridad. |
+| [`docs/architecture.md`](docs/architecture.md) | Cómo está construido: generación estática, i18n, SEO, lectura de posiciones desde la plataforma, CI/CD y seguridad. |
 | [`docs/design-system.md`](docs/design-system.md) | Colores, tipografía, espaciado, componentes y patrones visuales. |
 | [`CLAUDE.md`](CLAUDE.md) | Guía corta para trabajar en el repo con Claude Code. |
 
@@ -22,17 +22,16 @@ Requisitos: **Node 24** (npm 11). El `package-lock.json` se genera con npm 11; c
 
 ```bash
 npm install          # instala dependencias y ejecuta `nuxt prepare`
-npm run dev          # sincroniza Notion y levanta http://localhost:3000
+npm run dev          # levanta http://localhost:3000
 ```
 
-`npm run dev` y `npm run generate` leen primero las posiciones de Notion (`scripts/sync-jobs.mjs`), así que necesitan conexión a internet.
+Las posiciones de `/careers` se leen en el navegador desde la API pública de la plataforma. Para leer de otro ambiente o de una plataforma local, y usar otro puerto: `JOBS_API_URL=http://localhost:3000 npm run dev -- --port 3100`.
 
 ## Comandos
 
 ```bash
 npm run dev              # desarrollo con recarga en caliente
 npm run generate         # build estática en .output/public
-npm run jobs:sync        # solo actualiza content/jobs.json desde Notion
 npm run lint             # eslint (lint:fix corrige lo automático)
 npm run typecheck        # vue-tsc sobre todo el proyecto
 npm run format           # prettier sobre app/ y la configuración
@@ -68,9 +67,8 @@ app/
   constants/         SEO por página, clientes, expertos, disciplinas, FAQ, URLs
   helpers/  types/   utilidades y tipos compartidos
 i18n/locales/        es.json y en.json
-content/jobs.json    posiciones sincronizadas desde Notion (generado, no versionado)
 public/              imágenes, fuentes, favicons, robots.txt y .htaccess de producción
-scripts/             sync-jobs.mjs (Notion) y optimize-images.mjs
+scripts/             optimize-images.mjs
 tailwind/            colores, breakpoints, contenedor y fuentes
 docs/                producto, arquitectura y design system
 .github/workflows/   build (reutilizable), ci, deploy-beta y deploy-production
@@ -80,7 +78,7 @@ docs/                producto, arquitectura y design system
 
 | Contenido | Dónde | Cómo |
 | --- | --- | --- |
-| **Posiciones abiertas** | Notion, base "Job Openings" | Crear, editar o borrar filas. Se publican en el siguiente deploy (push a `main` o los horarios programados). Ver [Oportunidades](#oportunidades). |
+| **Posiciones abiertas** | Plataforma de Rumbo (`platform.rumbo.la`) | Publicar o retirar la Posición y editar su contenido público. Se ve en el sitio de inmediato, sin deploy (la API guarda caché de 5 minutos). Ver [Oportunidades](#oportunidades). |
 | Textos de las páginas | `i18n/locales/es.json` y `en.json` | Misma clave en ambos idiomas. Algunas claves admiten HTML simple (`<b>`, `<br />`, `<span>`). |
 | Título y descripción SEO | `app/constants/meta.ts` | Campos `_es` y `_en`; cada página llama a `usePageSeo('CLAVE')`. |
 | Logos de clientes | `app/constants/clients.ts` | Agregar `{ file, name }` y el SVG en `public/images/clients/`. |
@@ -92,21 +90,22 @@ docs/                producto, arquitectura y design system
 
 ## Oportunidades
 
-Las posiciones viven en la base pública de Notion **Job Openings** (`https://rumbo-la.notion.site/job-openings-rumbo`). En cada build, `scripts/sync-jobs.mjs`:
+Las posiciones se publican desde la plataforma de Rumbo, no desde este repositorio, y el sitio las lee **en vivo desde el navegador** (`app/composables/useJobs.ts`). No hay sincronización en el build:
 
-1. Lee todas las filas (cada fila es una posición abierta).
-2. Convierte la página de cada posición en secciones: sobre la oportunidad, responsabilidades, requisitos, deseable, qué ofrecemos, más los datos `Modalidad:`, `Tipo de contrato:`, `Vacantes:` y `Nivel:`.
-3. Detecta tecnologías y el sector, y toma el link de postulación de Airtable.
-4. Escribe `content/jobs.json`, desde el que se generan `/careers` y `/careers/<slug>` en ambos idiomas.
+1. `/careers` pide el listado a `GET <plataforma>/api/publico/oportunidades` cada vez que se abre.
+2. `/careers/<slug>` pide el detalle a `GET <plataforma>/api/publico/oportunidades/<slug>` y lo muestra por secciones: sobre la oportunidad, lo que harás, lo que buscamos, deseable, sobre la empresa, tecnologías, qué ofrecemos y proceso de evaluación. Una sección sin contenido no se muestra.
+3. El slug es el de la plataforma, y los botones "Postular" llevan a `<plataforma>/apply/<slug>`.
 
-Para que una posición se vea bien, su página de Notion debe usar los títulos habituales ("Sobre la oportunidad", "Responsabilidades", "Requisitos", "Deseable", "Qué ofrecemos"). Un título distinto se muestra igual, con su nombre original. Las propiedades usadas son Name, Practice, Area of Expertise, Seniority, Modality y Location.
+La plataforma se elige al generar el sitio con la variable `JOBS_API_URL`: producción usa `https://platform.rumbo.la` (valor por defecto) y beta `https://platform-npe.rumbo.la`.
 
-Si Notion no responde o cambia de forma, el build falla y el sitio publicado no cambia.
+Una Posición despublicada, cerrada o en pausa deja de aparecer en cuanto vence la caché de la API (5 minutos); su detalle muestra "Esta oportunidad ya no está disponible". Si la API no responde, el listado muestra un aviso con "Reintentar" y el resto del sitio sigue funcionando.
+
+**Requisito en la plataforma:** como el pedido sale del navegador, la plataforma debe permitir el origen del sitio (`API_PUBLICA_ORIGEN=https://rumbo.la` en producción y `https://beta.rumbo.la` en NPE). Sin eso el navegador bloquea la respuesta y el listado muestra el aviso de error. En `npm run dev` no hace falta: el servidor de desarrollo reenvía `/api/publico` a la plataforma.
 
 ## Ramas y despliegue (GitHub Flow)
 
 ```
-feat/mi-cambio ──push──▶ Deploy beta ──▶ beta.rumbo.la
+feat/mi-cambio ──merge──▶ npe ──push──▶ Deploy NPE ──▶ beta.rumbo.la
        │
        └──pull request──▶ CI (lint, typecheck, generate)
                               │
@@ -115,10 +114,12 @@ feat/mi-cambio ──push──▶ Deploy beta ──▶ beta.rumbo.la
 main ──push / horario──▶ Deploy production ──▶ rumbo.la (cPanel)
 ```
 
-1. Crear una rama desde `main` con prefijo `feat/` (también `fix/` o `docs/`; solo `feat/**` publica beta).
-2. Cada push a `feat/**` publica en beta.rumbo.la. Pages aloja un solo sitio: gana el último push.
-3. Abrir un pull request a `main`; CI debe pasar.
-4. El merge publica producción. Además, producción se reconstruye a las 05:37, 13:00 y 18:00 (Lima) para recoger cambios de Notion.
+1. Crear una rama desde `main` con prefijo `feat/` (también `fix/` o `docs/`).
+2. Para probar en NPE, hacer merge de la rama a `npe` y push: cada push a `npe` publica beta.rumbo.la. `npe` es una rama permanente que acumula lo que está en prueba; NPE lee las posiciones de `platform-npe.rumbo.la`.
+3. Abrir un pull request de la rama del cambio a `main` (no desde `npe`, para no arrastrar cambios ajenos); CI debe pasar.
+4. El merge publica producción. Además, producción se reconstruye a las 05:37, 13:00 y 18:00 (Lima); las posiciones ya no dependen de esos horarios, porque se leen en vivo.
+
+Si `npe` se aleja demasiado de `main`, se puede recrear desde `main`.
 
 Nunca hacer push directo a `main`: cada push publica producción.
 
@@ -126,10 +127,10 @@ Nunca hacer push directo a `main`: cada push publica producción.
 
 | Elemento | Valor |
 | --- | --- |
-| Environment `github-pages` | Solo ramas `feat/**`. Dominio `beta.rumbo.la`. |
+| Environment `github-pages` | Solo la rama `npe`. Dominio `beta.rumbo.la`. |
 | Environment `production` | Solo `main`. |
 | Secreto | `FTP_PASSWORD` |
-| Variables | `FTP_SERVER`, `FTP_USERNAME`, `FTP_SERVER_DIR` (por defecto `public_html/`), `FTP_PROTOCOL` (`ftps` por defecto; `ftps-legacy` o `ftp`), `PRODUCTION_URL` |
+| Variables | `FTP_SERVER`, `FTP_USERNAME`, `FTP_SERVER_DIR` (por defecto `public_html/`), `FTP_PROTOCOL` (`ftps` por defecto; `ftps-legacy` o `ftp`), `PRODUCTION_URL`, `JOBS_API_URL` (producción, por defecto `https://platform.rumbo.la`), `JOBS_API_URL_BETA` (beta, por defecto `https://platform-npe.rumbo.la`) |
 | DNS (GoDaddy) | `CNAME beta → rumbo-la.github.io` |
 
 Producción se sube con [FTP-Deploy-Action](https://github.com/SamKirkland/FTP-Deploy-Action): solo envía archivos modificados y deja `.ftp-deploy-sync-state.json` en el servidor (bloqueado por `.htaccess`).
@@ -138,8 +139,7 @@ Producción se sube con [FTP-Deploy-Action](https://github.com/SamKirkland/FTP-D
 
 | Servicio | Dónde | Notas |
 | --- | --- | --- |
-| Notion | `scripts/sync-jobs.mjs` | Fuente de las posiciones. Usa los endpoints de la página pública (no oficiales). |
-| Airtable | Link en cada posición de Notion | Formulario de postulación. |
+| Plataforma de Rumbo | `app/composables/useJobs.ts` | Fuente de las posiciones: API pública de solo lectura, sin llave ni token, consultada desde el navegador. "Postular" lleva a `/apply/<slug>` de la plataforma. |
 | Google Analytics `G-EP076L8Y45` | `app/app.vue` | Consentimiento `denied` hasta aceptar el banner de cookies (`rumbo_cookie_consent` en `localStorage`). |
 | Calendly | `app/constants/calendly.ts` | Botones "Conversemos" y "Let's talk". |
 | Feathery | `app/constants/typePartner.ts`, `CommonLookingForYou.vue` | Formularios de comunidad y partners. |

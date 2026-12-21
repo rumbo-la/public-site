@@ -2,11 +2,11 @@
 
 Guía para trabajar en este repositorio con Claude Code. El `README.md` describe el proyecto para personas; este archivo recoge lo que hace falta para modificarlo sin romper nada.
 
-Más detalle en `docs/`: [`product.md`](docs/product.md) (qué es y para quién), [`architecture.md`](docs/architecture.md) (build, Notion, CI/CD, seguridad) y [`design-system.md`](docs/design-system.md) (colores, tipografía, componentes). Si un cambio altera algo descrito ahí, actualizar el documento en el mismo pull request.
+Más detalle en `docs/`: [`product.md`](docs/product.md) (qué es y para quién), [`architecture.md`](docs/architecture.md) (build, posiciones, CI/CD, seguridad) y [`design-system.md`](docs/design-system.md) (colores, tipografía, componentes). Si un cambio altera algo descrito ahí, actualizar el documento en el mismo pull request.
 
 ## Proyecto
 
-Sitio de marketing de [rumbo.la](https://rumbo.la) (staffing y recruiting de talento digital). Nuxt 4 generado como sitio **estático** (`nitro.preset: 'static'`): no hay servidor ni API propia en producción, todo se resuelve en el build.
+Sitio de marketing de [rumbo.la](https://rumbo.la) (staffing y recruiting de talento digital). Nuxt 4 generado como sitio **estático** (`nitro.preset: 'static'`): no hay servidor ni API propia en producción. Todo se resuelve en el build, salvo las posiciones de `/careers`, que el navegador lee en vivo de la plataforma.
 
 - Vue 3.5 + TypeScript, código en `app/` (estructura de Nuxt 4).
 - `@nuxtjs/i18n` con `strategy: 'prefix_and_default'`: inglés por defecto sin prefijo, español en `/es/...`.
@@ -16,9 +16,8 @@ Sitio de marketing de [rumbo.la](https://rumbo.la) (staffing y recruiting de tal
 ## Comandos
 
 ```bash
-npm run dev          # sincroniza Notion (predev) y levanta http://localhost:3000
-npm run generate     # sincroniza Notion (pregenerate) y genera .output/public
-npm run jobs:sync    # solo la sincronización de posiciones desde Notion
+npm run dev          # levanta http://localhost:3000 (otro puerto: npm run dev -- --port 3100)
+npm run generate     # genera .output/public
 npm run lint         # eslint; hoy hay 26 warnings previos y 0 errores
 npm run typecheck    # vue-tsc
 npx serve .output/public -l 3000   # probar la build estática tal como se publica
@@ -36,26 +35,28 @@ Antes de dar un cambio por terminado: `npm run lint`, `npm run typecheck` y `npm
 
 ### Oportunidades (`/careers`)
 
-Las posiciones **no** están en el repo: salen de la base pública de Notion "Job Openings".
+Las posiciones **no** están en el repo ni se sincronizan en el build: son las Posiciones publicadas en la plataforma de Rumbo, y el navegador las lee en vivo de su API pública (sin llave ni token).
 
-1. `scripts/sync-jobs.mjs` lee Notion con los endpoints de la página pública (no oficiales, sin token) y escribe `content/jobs.json` (ignorado por git).
-2. Convierte cada página a HTML escapado y la divide en secciones (`about`, `responsibilities`, `requirements`, `nice`, `offer`, `others`), datos de cabecera (`Modalidad:`, `Tipo de contrato:`, `Vacantes:`…), tecnologías detectadas y sector.
-3. `app/composables/useJobs.ts` carga el JSON con `import.meta.glob`, para que lint y typecheck funcionen sin haberlo generado.
-4. `nuxt.config.ts` lee el JSON para prerenderizar `/careers/<slug>` en ambos idiomas y añadirlos al sitemap.
+1. `app/composables/useJobs.ts` pide el listado (`GET /api/publico/oportunidades`) y el detalle de cada slug con `useLazyAsyncData` y `server: false`, valida la forma de la respuesta y la convierte en `Job` y `JobDetail`.
+2. La base se toma de `JOBS_API_URL` al generar el sitio (por defecto `https://platform.rumbo.la`; beta usa `https://platform-npe.rumbo.la`) y queda en `runtimeConfig.public.jobsApiUrl`.
+3. En desarrollo, `nitro.devProxy` reenvía `/api/publico` a la plataforma. En el sitio publicado el pedido es directo, así que la plataforma debe permitir el origen con `API_PUBLICA_ORIGEN`.
+4. `/careers/<slug>` no se prerenderiza: `public/.htaccess` entrega `200.html` (en GitHub Pages, `404.html`) y el navegador pide el detalle.
+5. La API entrega texto plano y se pinta como texto, sin `v-html`.
 
-El script falla a propósito si Notion cambia de forma o devuelve cero posiciones: así nunca se publica una página vacía. Los textos de las posiciones están solo en español. El botón "Postular" lleva al formulario de Airtable que trae cada posición.
+Las páginas tienen estados de carga, error con "Reintentar", posición no disponible (404 de la API) y listado vacío. Los textos de las posiciones están solo en español. El slug es el de la plataforma y el botón "Postular" lleva a `<plataforma>/apply/<slug>`. Las posiciones no salen en el sitemap ni en el HTML inicial.
 
 ## Ramas y despliegue (GitHub Flow)
 
 | Evento | Workflow | Destino |
 | --- | --- | --- |
-| Push a `feat/**` | `deploy-beta.yml` | beta.rumbo.la (GitHub Pages) |
+| Push a `npe` | `deploy-beta.yml` | beta.rumbo.la (GitHub Pages), ambiente NPE |
 | Pull request | `ci.yml` | Solo verifica |
 | Push a `main` y horarios programados | `deploy-production.yml` | cPanel por FTP |
 
-- Todo cambio sale de una rama `feat/**` (o `docs/**`, `fix/**`) y entra a `main` por pull request. No hacer push directo a `main`: cada push publica producción.
+- Todo cambio sale de una rama `feat/**` (o `docs/**`, `fix/**`). Para probarlo en NPE se hace merge de esa rama a `npe` (rama permanente): cada push a `npe` publica beta.rumbo.la. A `main` entra por pull request desde la rama del cambio, no desde `npe`. No hacer push directo a `main`: cada push publica producción.
 - Los tres workflows reutilizan `build.yml` (lint, typecheck, generate). Si cambia el build, se cambia ahí.
-- Environments: `github-pages` solo acepta `feat/**`; `production` solo acepta `main`. Credenciales FTP: secreto `FTP_PASSWORD` y variables `FTP_SERVER`, `FTP_USERNAME`, `FTP_SERVER_DIR`, `FTP_PROTOCOL`, `PRODUCTION_URL`.
+- Environments: `github-pages` solo acepta `npe`; `production` solo acepta `main`. Credenciales FTP: secreto `FTP_PASSWORD` y variables `FTP_SERVER`, `FTP_USERNAME`, `FTP_SERVER_DIR`, `FTP_PROTOCOL`, `PRODUCTION_URL`. Plataforma de la que se leen las posiciones: `JOBS_API_URL` (producción) y `JOBS_API_URL_BETA` (beta).
+- `EnvRibbon.vue` pinta un listón según `SITE_ENV`: `npe` → "TEST ENVIRONMENT" (beta, lo pasa `deploy-beta.yml` → `build.yml`, input `site-env`), `local` → "LOCAL ENVIRONMENT" (valor por defecto con `npm run dev`), `production` → nada. El texto va en inglés en ambos idiomas a propósito. Para ver el de pruebas en local: `SITE_ENV=npe npm run dev`.
 - Las acciones están fijadas por SHA con la versión en comentario. Mantenerlo así al actualizar y validar con `actionlint` y `zizmor`.
 - Los `cron` están en UTC (Lima es UTC−5). GitHub puede retrasar o descartar ejecuciones en el minuto 0 de cada hora.
 

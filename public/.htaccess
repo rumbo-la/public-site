@@ -14,7 +14,13 @@ RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 </IfModule>
 RewriteRule "(^|/)\.(?!well-known/)" - [F]
 
-# Cabeceras de seguridad básicas (compatibles con Google Analytics, Calendly y Airtable).
+# El detalle de cada oportunidad se pinta en el navegador con los datos de la plataforma, así que
+# no tiene archivo propio: se sirve la aplicación y ella resuelve el slug.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^((en|es)/)?careers/[^/]+/?$ /200.html [L]
+
+# Cabeceras de seguridad básicas (compatibles con Google Analytics, Calendly y la plataforma de Rumbo).
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set X-Frame-Options "SAMEORIGIN"

@@ -1,10 +1,19 @@
 # Shared build used by CI and both deploy workflows, so every environment ships the same checks.
-# Syncs positions from Notion (npm "pregenerate"), lints, typechecks and generates the static site,
+# Lints, typechecks and generates the static site,
 # then uploads .output/public as the "site" artifact.
 name: Build
 
 on:
   workflow_call:
+    inputs:
+      jobs-api-url:
+        description: Base URL of the platform the site reads its positions from, in the browser.
+        type: string
+        default: https://platform.rumbo.la
+      site-env:
+        description: Environment name baked into the site; anything but "production" shows the test ribbon.
+        type: string
+        default: production
 
 permissions:
   contents: read
@@ -24,6 +33,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run generate
+        env:
+          JOBS_API_URL: ${{ inputs.jobs-api-url }}
+          SITE_ENV: ${{ inputs.site-env }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: site

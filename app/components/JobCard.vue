@@ -19,7 +19,7 @@ const publishedLabel = computed(() =>
     </div>
     <h4>{{ job.title }}</h4>
     <div v-if="compact" class="job-card__meta">
-      <span><JobIcon name="pin" />{{ job.location }}</span>
+      <span v-if="job.location"><JobIcon name="pin" />{{ job.location }}</span>
       <span v-for="mode in job.workModes" :key="mode"><JobIcon :name="mode === 'Remote' ? 'remote' : 'building'" />{{ labels.workMode(mode) }}</span>
     </div>
     <p v-if="!compact && job.areas.length" class="job-card__areas">{{ job.areas.join(' · ') }}</p>
@@ -35,7 +35,7 @@ const publishedLabel = computed(() =>
     </div>
     <template v-if="!compact">
       <p class="job-card__summary">{{ job.summary }}</p>
-      <p class="job-card__location">
+      <p v-if="job.location" class="job-card__location">
         <JobIcon name="pin" />
         {{ job.location }}
       </p>

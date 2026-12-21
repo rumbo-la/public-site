@@ -4,6 +4,7 @@
     <slot />
     <LayoutFooter />
     <CookieConsent />
+    <EnvRibbon />
   </div>
 </template>
 <script setup lang="ts">
